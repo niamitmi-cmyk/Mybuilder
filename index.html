@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Website Builder</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* CRITICAL FIX: Mobile View (100dvh) */
+        body {
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .CodeMirror { height: 100%; }
+        #preview, #code-view {
+            height: 100%;
+            width: 100%;
+            overflow: auto;
+        }
+        #preview-iframe {
+            height: 100%;
+            width: 100%;
+            border: none;
+        }
+        /* Custom scrollbar for webkit browsers */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #1e293b; /* slate-800 */
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #475569; /* slate-600 */
+            border-radius: 3px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #64748b; /* slate-500 */
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-white font-sans">
+
+    <div id="app" class="flex h-full w-full">
+
+        <!-- Sidebar -->
+        <div class="w-64 bg-slate-800/50 flex flex-col p-3 gap-y-2 border-r border-slate-700">
+            <button id="new-project-btn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition-colors duration-200">
+                + New Project
+            </button>
+            <div id="project-list" class="flex-grow overflow-y-auto custom-scrollbar pr-1">
+                <!-- Project items will be injected here -->
+            </div>
+            <div class="flex-shrink-0">
+                 <button id="settings-btn" class="w-full text-left flex items-center gap-x-2 py-2 px-3 rounded-md hover:bg-slate-700 transition-colors duration-200">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 0 2l-.15.08a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1 0-2l.15-.08a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                    <span>Settings</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="flex-1 flex flex-col">
+            <!-- Header -->
+            <header class="h-10 bg-slate-800/30 border-b border-slate-700 flex-shrink-0 flex items-center justify-between px-4">
+                <div class="flex items-center gap-2">
+                    <div class="w-3 h-3 rounded-full bg-red-500"></div>
+                    <div class="w-3 h-3 rounded-full bg-yellow-500"></div>
+                    <div class="w-3 h-3 rounded-full bg-green-500"></div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="preview-btn" class="px-3 py-1 text-sm rounded-md bg-slate-700">Preview</button>
+                    <button id="code-btn" class="px-3 py-1 text-sm rounded-md bg-slate-900">Code</button>
+                </div>
+                <button id="download-btn" class="px-3 py-1 text-sm rounded-md bg-slate-700 hover:bg-slate-600 transition-colors duration-200 flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    Download
+                </button>
+            </header>
+
+            <!-- Content Area (Preview/Code) -->
+            <main id="content-area" class="flex-grow overflow-y-auto">
+                 <div id="preview" class="">
+                    <iframe id="preview-iframe" sandbox="allow-scripts allow-same-origin"></iframe>
+                </div>
+                <div id="code-view" class="hidden bg-[#0d1117] p-4">
+                    <pre class="h-full"><code id="code-content" class="language-html text-sm"></code></pre>
+                </div>
+            </main>
+
+            <!-- Footer (Input Bar) -->
+            <footer class="flex-shrink-0 p-4 bg-slate-800/30 border-t border-slate-700">
+                <div class="flex items-start gap-2">
+                    <textarea id="prompt-input" rows="1" class="w-full bg-slate-700/50 rounded-lg p-3 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow duration-200" placeholder="Describe the website you want to build..."></textarea>
+                    <button id="send-btn" class="bg-blue-600 hover:bg-blue-700 disabled:bg-slate-600 disabled:cursor-not-allowed text-white font-bold py-3 px-5 rounded-lg transition-colors duration-200">
+                        Send
+                    </button>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="fixed inset-0 bg-black/60 flex items-center justify-center hidden z-50">
+        <div class="bg-slate-800 rounded-xl shadow-2xl w-full max-w-md p-6 border border-slate-700">
+            <h2 class="text-xl font-bold mb-4">Settings</h2>
+            <div class="space-y-4">
+                <div>
+                    <label for="api-url" class="block text-sm font-medium text-slate-400 mb-1">API URL</label>
+                    <input type="text" id="api-url" class="w-full bg-slate-900 border border-slate-700 rounded-md p-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label for="api-key" class="block text-sm font-medium text-slate-400 mb-1">API Key</label>
+                    <input type="password" id="api-key" class="w-full bg-slate-900 border border-slate-700 rounded-md p-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                 <div>
+                    <label for="model-id" class="block text-sm font-medium text-slate-400 mb-1">Model ID</label>
+                    <input type="text" id="model-id" class="w-full bg-slate-900 border border-slate-700 rounded-md p-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end gap-3">
+                <button id="settings-cancel-btn" class="px-4 py-2 rounded-md bg-slate-700 hover:bg-slate-600 font-semibold">Cancel</button>
+                <button id="settings-save-btn" class="px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-700 font-semibold">Save</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+
+    // SYSTEM LOGIC: Hidden System Prompt
+    const SYSTEM_PROMPT = "You are an expert web developer who specializes in Tailwind CSS. A user will provide you with a prompt to create a web page. You will return a single HTML file that uses Tailwind CSS for styling. The user may ask you to iterate on the design. You should return a new, single HTML file with the requested changes. ONLY output raw HTML code. Do not include any explanations, annotations, or markdown formatting like ```html. Just the code.";
+
+    // DOM Elements
+    const app = {
+        projectList: document.getElementById('project-list'),
+        newProjectBtn: document.getElementById('new-project-btn'),
+        settingsBtn: document.getElementById('settings-btn'),
+        previewBtn: document.getElementById('preview-btn'),
+        codeBtn: document.getElementById('code-btn'),
+        downloadBtn: document.getElementById('download-btn'),
+        preview: document.getElementById('preview'),
+        previewIframe: document.getElementById('preview-iframe'),
+        codeView: document.getElementById('code-view'),
+        codeContent: document.getElementById('code-content'),
+        promptInput: document.getElementById('prompt-input'),
+        sendBtn: document.getElementById('send-btn'),
+        settingsModal: document.getElementById('settings-modal'),
+        apiUrlInput: document.getElementById('api-url'),
+        apiKeyInput: document.getElementById('api-key'),
+        modelIdInput: document.getElementById('model-id'),
+        settingsSaveBtn: document.getElementById('settings-save-btn'),
+        settingsCancelBtn: document.getElementById('settings-cancel-btn'),
+    };
+
+    // State
+    let settings = {};
+    let projects = [];
+    let currentProjectId = null;
+    let currentView = 'preview'; // 'preview' or 'code'
+    let isLoading = false;
+
+    // --- State Management & localStorage ---
+
+    function loadState() {
+        // Load Settings
+        const savedSettings = JSON.parse(localStorage.getItem('ai_web_builder_settings'));
+        settings = {
+            // CRITICAL FIX: Force OpenRouter Endpoint
+            apiUrl: savedSettings?.apiUrl || "https://openrouter.ai/api/v1/chat/completions",
+            apiKey: savedSettings?.apiKey || '',
+            // FEATURE: Default Model ID
+            model: savedSettings?.model || "deepseek/deepseek-coder",
+        };
+
+        // Load Projects
+        projects = JSON.parse(localStorage.getItem('ai_web_builder_projects')) || [];
+        currentProjectId = localStorage.getItem('ai_web_builder_currentProjectId');
+
+        if (projects.length === 0<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Website Builder</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* CRITICAL FIX: Mobile View (100dvh) */
+        body {
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .CodeMirror { height: 100%; }
+        #preview, #code-view {
+            height: 100%;
+            width: 100%;
+            overflow: auto;
+        }
+        #preview-iframe {
+            height: 100%;
+            width: 100%;
+            border: none;
+        }
+        /* Custom scrollbar for webkit browsers */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #1e293b; /* slate-800 */
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #475569; /* slate-600 */
+            border-radius: 3px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #64748b; /* slate-500 */
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-white font-sans">
+
+    <div id="app" class="flex h-full w-full">
+
+        <!-- Sidebar -->
+        <div class="w-64 bg-slate-800/50 flex flex-col p-3 gap-y-2 border-r border-slate-700">
+            <button id="new-project-btn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition-colors duration-200">
+                + New Project
+            </button>
+            <div id="project-list" class="flex-grow overflow-y-auto custom-scrollbar pr-1">
+                <!-- Project items will be injected here -->
+            </div>
+            <div class="flex-shrink-0">
+                 <button id="settings-btn" class="w-full text-left flex items-center gap-x-2 py-2 px-3 rounded-md hover:bg-slate-700 transition-colors duration-200">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 0 2l-.15.08a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1 0-2l.15-.08a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                    <span>Settings</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="flex-1 flex flex-col">
+            <!-- Header -->
+            <header class="h-10 bg-slate-800/30 border-b border-slate-700 flex-shrink-0 flex items-center justify-between px-4">
+                <div class="flex items-center gap-2">
+                    <div class="w-3 h-3 rounded-full bg-red-500"></div>
+                    <div class="w-3 h-3 rounded-full bg-yellow-500"></div>
+                    <div class="w-3 h-3 rounded-full bg-green-500"></div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="preview-btn" class="px-3 py-1 text-sm rounded-md bg-slate-700">Preview</button>
+                    <button id="code-btn" class="px-3 py-1 text-sm rounded-md bg-slate-900">Code</button>
+                </div>
+                <button id="download-btn" class="px-3 py-1 text-sm rounded-md bg-slate-700 hover:bg-slate-600 transition-colors duration-200 flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    Download
+                </button>
+            </header>
+
+            <!-- Content Area (Preview/Code) -->
+            <main id="content-area" class="flex-grow overflow-y-auto">
+                 <div id="preview" class="">
+                    <iframe id="preview-iframe" sandbox="allow-scripts allow-same-origin"></iframe>
+                </div>
+                <div id="code-view" class="hidden bg-[#0d1117] p-4">
+                    <pre class="h-full"><code id="code-content" class="language-html text-sm"></code></pre>
+                </div>
+            </main>
+
+            <!-- Footer (Input Bar) -->
+            <footer class="flex-shrink-0 p-4 bg-slate-800/30 border-t border-slate-700">
+                <div class="flex items-start gap-2">
+                    <textarea id="prompt-input" rows="1" class="w-full bg-slate-700/50 rounded-lg p-3 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow duration-200" placeholder="Describe the website you want to build..."></textarea>
+                    <button id="send-btn" class="bg-blue-600 hover:bg-blue-700 disabled:bg-slate-600 disabled:cursor-not-allowed text-white font-bold py-3 px-5 rounded-lg transition-colors duration-200">
+                        Send
+                    </button>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="fixed inset-0 bg-black/60 flex items-center justify-center hidden z-50">
+        <div class="bg-slate-800 rounded-xl shadow-2xl w-full max-w-md p-6 border border-slate-700">
+            <h2 class="text-xl font-bold mb-4">Settings</h2>
+            <div class="space-y-4">
+                <div>
+                    <label for="api-url" class="block text-sm font-medium text-slate-400 mb-1">API URL</label>
+                    <input type="text" id="api-url" class="w-full bg-slate-900 border border-slate-700 rounded-md p-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label for="api-key" class="block text-sm font-medium text-slate-400 mb-1">API Key</label>
+                    <input type="password" id="api-key" class="w-full bg-slate-900 border border-slate-700 rounded-md p-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                 <div>
+                    <label for="model-id" class="block text-sm font-medium text-slate-400 mb-1">Model ID</label>
+                    <input type="text" id="model-id" class="w-full bg-slate-900 border border-slate-700 rounded-md p-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end gap-3">
+                <button id="settings-cancel-btn" class="px-4 py-2 rounded-md bg-slate-700 hover:bg-slate-600 font-semibold">Cancel</button>
+                <button id="settings-save-btn" class="px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-700 font-semibold">Save</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+
+    // SYSTEM LOGIC: Hidden System Prompt
+    const SYSTEM_PROMPT = "You are an expert web developer who specializes in Tailwind CSS. A user will provide you with a prompt to create a web page. You will return a single HTML file that uses Tailwind CSS for styling. The user may ask you to iterate on the design. You should return a new, single HTML file with the requested changes. ONLY output raw HTML code. Do not include any explanations, annotations, or markdown formatting like ```html. Just the code.";
+
+    // DOM Elements
+    const app = {
+        projectList: document.getElementById('project-list'),
+        newProjectBtn: document.getElementById('new-project-btn'),
+        settingsBtn: document.getElementById('settings-btn'),
+        previewBtn: document.getElementById('preview-btn'),
+        codeBtn: document.getElementById('code-btn'),
+        downloadBtn: document.getElementById('download-btn'),
+        preview: document.getElementById('preview'),
+        previewIframe: document.getElementById('preview-iframe'),
+        codeView: document.getElementById('code-view'),
+        codeContent: document.getElementById('code-content'),
+        promptInput: document.getElementById('prompt-input'),
+        sendBtn: document.getElementById('send-btn'),
+        settingsModal: document.getElementById('settings-modal'),
+        apiUrlInput: document.getElementById('api-url'),
+        apiKeyInput: document.getElementById('api-key'),
+        modelIdInput: document.getElementById('model-id'),
+        settingsSaveBtn: document.getElementById('settings-save-btn'),
+        settingsCancelBtn: document.getElementById('settings-cancel-btn'),
+    };
+
+    // State
+    let settings = {};
+    let projects = [];
+    let currentProjectId = null;
+    let currentView = 'preview'; // 'preview' or 'code'
+    let isLoading = false;
+
+    // --- State Management & localStorage ---
+
+    function loadState() {
+        // Load Settings
+        const savedSettings = JSON.parse(localStorage.getItem('ai_web_builder_settings'));
+        settings = {
+            // CRITICAL FIX: Force OpenRouter Endpoint
+            apiUrl: savedSettings?.apiUrl || "https://openrouter.ai/api/v1/chat/completions",
+            apiKey: savedSettings?.apiKey || '',
+            // FEATURE: Default Model ID
+            model: savedSettings?.model || "deepseek/deepseek-coder",
+        };
+
+        // Load Projects
+        projects = JSON.parse(localStorage.getItem('ai_web_builder_projects')) || [];
+        currentProjectId = localStorage.getItem('ai_web_builder_currentProjectId');
+
+        if (projects.length === 0<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Website Builder</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* CRITICAL FIX: Mobile View (100dvh) */
+        body {
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .CodeMirror { height: 100%; }
+        #preview, #code-view {
+            height: 100%;
+            width: 100%;
+            overflow: auto;
+        }
+        #preview-iframe {
+            height: 100%;
+            width: 100%;
+            border: none;
+        }
+        /* Custom scrollbar for webkit browsers */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #1e293b; /* slate-800 */
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #475569; /* slate-600 */
+            border-radius: 3px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #64748b; /* slate-500 */
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-white font-sans">
+
+    <div id="app" class="flex h-full w-full">
+
+        <!-- Sidebar -->
+        <div class="w-64 bg-slate-800/50 flex flex-col p-3 gap-y-2 border-r border-slate-700">
+            <button id="new-project-btn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition-colors duration-200">
+                + New Project
+            </button>
+            <div id="project-list" class="flex-grow overflow-y-auto custom-scrollbar pr-1">
+                <!-- Project items will be injected here -->
+            </div>
+            <div class="flex-shrink-0">
+                 <button id="settings-btn" class="w-full text-left flex items-center gap-x-2 py-2 px-3 rounded-md hover:bg-slate-700 transition-colors duration-200">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 0 2l-.15.08a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1 0-2l.15-.08a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                    <span>Settings</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="flex-1 flex flex-col">
+            <!-- Header -->
+            <header class="h-10 bg-slate-800/30 border-b border-slate-700 flex-shrink-0 flex items-center justify-between px-4">
+                <div class="flex items-center gap-2">
+                    <div class="w-3 h-3 rounded-full bg-red-500"></div>
+                    <div class="w-3 h-3 rounded-full bg-yellow-500"></div>
+                    <div class="w-3 h-3 rounded-full bg-green-500"></div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="preview-btn" class="px-3 py-1 text-sm rounded-md bg-slate-700">Preview</button>
+                    <button id="code-btn" class="px-3 py-1 text-sm rounded-md bg-slate-900">Code</button>
+                </div>
+                <button id="download-btn" class="px-3 py-1 text-sm rounded-md bg-slate-700 hover:bg-slate-600 transition-colors duration-200 flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    Download
+                </button>
+            </header>
+
+            <!-- Content Area (Preview/Code) -->
+            <main id="content-area" class="flex-grow overflow-y-auto">
+                 <div id="preview" class="">
+                    <iframe id="preview-iframe" sandbox="allow-scripts allow-same-origin"></iframe>
+                </div>
+                <div id="code-view" class="hidden bg-[#0d1117] p-4">
+                    <pre class="h-full"><code id="code-content" class="language-html text-sm"></code></pre>
+                </div>
+            </main>
+
+            <!-- Footer (Input Bar) -->
+            <footer class="flex-shrink-0 p-4 bg-slate-800/30 border-t border-slate-700">
+                <div class="flex items-start gap-2">
+                    <textarea id="prompt-input" rows="1" class="w-full bg-slate-700/50 rounded-lg p-3 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow duration-200" placeholder="Describe the website you want to build..."></textarea>
+                    <button id="send-btn" class="bg-blue-600 hover:bg-blue-700 disabled:bg-slate-600 disabled:cursor-not-allowed text-white font-bold py-3 px-5 rounded-lg transition-colors duration-200">
+                        Send
+                    </button>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="fixed inset-0 bg-black/60 flex items-center justify-center hidden z-50">
+        <div class="bg-slate-800 rounded-xl shadow-2xl w-full max-w-md p-6 border border-slate-700">
+            <h2 class="text-xl font-bold mb-4">Settings</h2>
+            <div class="space-y-4">
+                <div>
+                    <label for="api-url" class="block text-sm font-medium text-slate-400 mb-1">API URL</label>
+                    <input type="text" id="api-url" class="w-full bg-slate-900 border border-slate-700 rounded-md p-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label for="api-key" class="block text-sm font-medium text-slate-400 mb-1">API Key</label>
+                    <input type="password" id="api-key" class="w-full bg-slate-900 border border-slate-700 rounded-md p-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                 <div>
+                    <label for="model-id" class="block text-sm font-medium text-slate-400 mb-1">Model ID</label>
+                    <input type="text" id="model-id" class="w-full bg-slate-900 border border-slate-700 rounded-md p-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end gap-3">
+                <button id="settings-cancel-btn" class="px-4 py-2 rounded-md bg-slate-700 hover:bg-slate-600 font-semibold">Cancel</button>
+                <button id="settings-save-btn" class="px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-700 font-semibold">Save</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+
+    // SYSTEM LOGIC: Hidden System Prompt
+    const SYSTEM_PROMPT = "You are an expert web developer who specializes in Tailwind CSS. A user will provide you with a prompt to create a web page. You will return a single HTML file that uses Tailwind CSS for styling. The user may ask you to iterate on the design. You should return a new, single HTML file with the requested changes. ONLY output raw HTML code. Do not include any explanations, annotations, or markdown formatting like ```html. Just the code.";
+
+    // DOM Elements
+    const app = {
+        projectList: document.getElementById('project-list'),
+        newProjectBtn: document.getElementById('new-project-btn'),
+        settingsBtn: document.getElementById('settings-btn'),
+        previewBtn: document.getElementById('preview-btn'),
+        codeBtn: document.getElementById('code-btn'),
+        downloadBtn: document.getElementById('download-btn'),
+        preview: document.getElementById('preview'),
+        previewIframe: document.getElementById('preview-iframe'),
+        codeView: document.getElementById('code-view'),
+        codeContent: document.getElementById('code-content'),
+        promptInput: document.getElementById('prompt-input'),
+        sendBtn: document.getElementById('send-btn'),
+        settingsModal: document.getElementById('settings-modal'),
+        apiUrlInput: document.getElementById('api-url'),
+        apiKeyInput: document.getElementById('api-key'),
+        modelIdInput: document.getElementById('model-id'),
+        settingsSaveBtn: document.getElementById('settings-save-btn'),
+        settingsCancelBtn: document.getElementById('settings-cancel-btn'),
+    };
+
+    // State
+    let settings = {};
+    let projects = [];
+    let currentProjectId = null;
+    let currentView = 'preview'; // 'preview' or 'code'
+    let isLoading = false;
+
+    // --- State Management & localStorage ---
+
+    function loadState() {
+        // Load Settings
+        const savedSettings = JSON.parse(localStorage.getItem('ai_web_builder_settings'));
+        settings = {
+            // CRITICAL FIX: Force OpenRouter Endpoint
+            apiUrl: savedSettings?.apiUrl || "https://openrouter.ai/api/v1/chat/completions",
+            apiKey: savedSettings?.apiKey || '',
+            // FEATURE: Default Model ID
+            model: savedSettings?.model || "deepseek/deepseek-coder",
+        };
+
+        // Load Projects
+        projects = JSON.parse(localStorage.getItem('ai_web_builder_projects')) || [];
+        currentProjectId = localStorage.getItem('ai_web_builder_currentProjectId');
+
+        if (projects.length === 0
